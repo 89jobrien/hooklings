@@ -12,14 +12,23 @@ struct Fixture {
 
 fn init_on(branch: &str) -> Fixture {
     let dir = tempfile::tempdir().expect("temp dir");
-    let mut repo = gix::init(dir.path()).expect("init repo");
+    let repo = gix::init(dir.path()).expect("init repo");
 
-    std::fs::write(
-        repo.git_dir().join("config"),
-        "\n[user]\n\tname = Checkpoint Test\n\temail = test@example.invalid\n",
-    )
-    .expect("write user config");
-    repo.config_snapshot_mut();
+    // Append (don't truncate, so [core] stays intact), then reopen so gix
+    // picks up the local user identity instead of any global git config.
+    {
+        use std::io::Write as _;
+        let mut config = std::fs::OpenOptions::new()
+            .append(true)
+            .open(repo.git_dir().join("config"))
+            .expect("open config");
+        writeln!(
+            config,
+            "\n[user]\n\tname = Checkpoint Test\n\temail = test@example.invalid"
+        )
+        .expect("write user config");
+    }
+    let repo = gix::open(dir.path()).expect("reopen repo");
 
     std::fs::write(
         repo.git_dir().join("HEAD"),

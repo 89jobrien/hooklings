@@ -12,11 +12,21 @@ fn init_on(branch: &str) -> (tempfile::TempDir, gix::Repository, gix::ObjectId) 
     let dir = tempfile::tempdir().unwrap();
     let repo = gix::init(dir.path()).unwrap();
 
-    std::fs::write(
-        repo.git_dir().join("config"),
-        "\n[user]\n\tname = Push Range Test\n\temail = test@example.invalid\n",
-    )
-    .unwrap();
+    // Append (don't truncate, so [core] stays intact), then reopen so gix
+    // picks up the local user identity instead of any global git config.
+    {
+        use std::io::Write as _;
+        let mut config = std::fs::OpenOptions::new()
+            .append(true)
+            .open(repo.git_dir().join("config"))
+            .unwrap();
+        writeln!(
+            config,
+            "\n[user]\n\tname = Push Range Test\n\temail = test@example.invalid"
+        )
+        .unwrap();
+    }
+    let repo = gix::open(dir.path()).unwrap();
 
     std::fs::write(
         repo.git_dir().join("HEAD"),
